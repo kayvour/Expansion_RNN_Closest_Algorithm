@@ -1,0 +1,20 @@
+# Experiment outputs
+results_*/
+*.csv
+
+# Draft / manuscript PDFs
+*.pdf
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Editor / OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

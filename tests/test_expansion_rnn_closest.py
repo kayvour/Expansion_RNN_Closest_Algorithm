@@ -1,0 +1,150 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
+
+import expansion_rnn_closest
+
+
+class TestExpansionRNNClosest(unittest.TestCase):
+    @staticmethod
+    def _toy_six_points():
+        """6-point configuration from Section II.D / Fig. 5 (A, B, C, D, E, F).
+
+        1-NNG edges:
+          A(0) <-> B(1), C(2) -> B(1)
+          D(3) <-> E(4), F(5) -> E(4)
+        """
+        return np.array([
+            [0.0, 0.0],   # 0: A
+            [1.0, 1.0],   # 1: B
+            [-0.5, 2.5],  # 2: C
+            [5.0, 0.0],   # 3: D
+            [5.5, 1.0],   # 4: E
+            [5.0, 2.5],   # 5: F
+        ])
+
+    def test_toy_illustration_case_1_seeds_A_then_E(self):
+        """Reproduce Section II.D Case 1 (Figs. 6-7): seeds A then E -> {A,B,C}, {D,E,F}."""
+        X = self._toy_six_points()
+        # Unassigned starts as [0, 1, 2, 3, 4, 5].
+        # Pick index 0 -> A(0), which expands to B(1), C(2); remaining unassigned = [5, 4, 3].
+        # Pick index 1 -> E(4), which expands to D(3), F(5).
+        with patch("numpy.random.randint", side_effect=[0, 1]):
+            labels, runtime = expansion_rnn_closest.expansion_rnn_plus_closest_clustering(X)
+
+        self.assertGreaterEqual(runtime, 0.0)
+        np.testing.assert_array_equal(labels, np.array([0, 0, 0, 1, 1, 1]))
+
+        metrics = expansion_rnn_closest.calculate_cluster_metrics(labels)
+        self.assertEqual(metrics["num_clusters"], 2)
+        self.assertEqual(metrics["num_outliers"], 0)
+        self.assertEqual(metrics["min_cluster_size"], 3)
+        self.assertEqual(metrics["max_cluster_size"], 3)
+        self.assertAlmostEqual(metrics["avg_cluster_size"], 3.0)
+
+    def test_toy_illustration_case_2_seeds_F_C_A_D(self):
+        """Reproduce Section II.D Case 2 (Figs. 8-9): seeds F, C, A, D -> {E,F}, {B,C}, outliers A, D."""
+        X = self._toy_six_points()
+        # Seed F(5) -> aug E(4); Seed C(2) -> aug B(1); Seed A(0) -> outlier; Seed D(3) -> outlier.
+        with patch("numpy.random.randint", side_effect=[5, 2, 0, 0]):
+            labels, _ = expansion_rnn_closest.expansion_rnn_plus_closest_clustering(X)
+
+        self.assertEqual(labels[4], labels[5])  # {E, F}
+        self.assertEqual(labels[1], labels[2])  # {B, C}
+        self.assertNotEqual(labels[4], labels[1])
+        self.assertEqual(labels[0], -1)         # A is singleton outlier
+        self.assertEqual(labels[3], -1)         # D is singleton outlier
+
+        metrics = expansion_rnn_closest.calculate_cluster_metrics(labels)
+        self.assertEqual(metrics["num_clusters"], 2)
+        self.assertEqual(metrics["num_outliers"], 2)
+        self.assertEqual(metrics["min_cluster_size"], 2)
+        self.assertEqual(metrics["max_cluster_size"], 2)
+        self.assertAlmostEqual(metrics["avg_cluster_size"], 2.0)
+
+    def test_augmentation_does_not_expand_reverse_neighbors_fig2(self):
+        """Verify Fig. 2 invariant: NN(seed) added via augmentation is NOT expanded."""
+        # A(0) -> B(1) -> C(2) <-> D(3)
+        # Distances: d(A,B)=1.5, d(B,C)=1.2, d(C,D)=1.0, d(A,C)=2.7, d(B,D)=2.2
+        X = np.array([
+            [0.0, 0.0],  # 0: A
+            [1.5, 0.0],  # 1: B
+            [2.7, 0.0],  # 2: C
+            [3.7, 0.0],  # 3: D
+        ])
+        # Seed B(1): RNN expands to A(0); aug adds NN(B)=C(2) without exploring R(C)={D(3)}.
+        # Remaining D(3) has R(D)={C(2)} (assigned) and NN(D)=C(2) (assigned) -> outlier -1.
+        with patch("numpy.random.randint", side_effect=[1, 0]):
+            labels, _ = expansion_rnn_closest.expansion_rnn_plus_closest_clustering(X)
+
+        np.testing.assert_array_equal(labels, np.array([0, 0, 0, -1]))
+
+    def test_metrics_all_outliers_fallback(self):
+        labels = np.array([-1, -1, -1])
+        metrics = expansion_rnn_closest.calculate_cluster_metrics(labels)
+        self.assertEqual(
+            metrics,
+            {
+                "min_cluster_size": 0,
+                "max_cluster_size": 0,
+                "avg_cluster_size": 0.0,
+                "num_clusters": 0,
+                "num_outliers": 3,
+            },
+        )
+
+    def test_default_point_counts_no_duplicates_and_bounds(self):
+        counts = expansion_rnn_closest.default_point_counts()
+        self.assertEqual(len(counts), 37)
+        self.assertEqual(len(counts), len(set(counts)))
+        self.assertEqual(counts, sorted(counts))
+        self.assertEqual(counts[0], 1_000)
+        self.assertEqual(counts[9], 10_000)
+        self.assertEqual(counts[10], 20_000)
+        self.assertEqual(counts[-1], 10_000_000)
+
+    def test_generators_shapes_and_ranges(self):
+        np.random.seed(42)
+        Xu = expansion_rnn_closest.generate_uniform_nd(500, 3)
+        self.assertEqual(Xu.shape, (500, 3))
+        self.assertTrue(np.all((Xu >= 1.0) & (Xu <= 100.0)))
+
+        Xg = expansion_rnn_closest.generate_gaussian_nd(500, 2)
+        self.assertEqual(Xg.shape, (500, 2))
+
+    def test_runner_outputs_distinct_files_and_table1_columns(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for dist in ("uniform", "gaussian"):
+                out_dir = os.path.join(tmpdir, f"results_{dist}_2d")
+                summary = expansion_rnn_closest.run_experiments(
+                    distribution=dist,
+                    dimension=2,
+                    trials=3,
+                    point_counts=[50, 100],
+                    output_dir=out_dir,
+                )
+
+                for n in (50, 100):
+                    trial_csv = os.path.join(out_dir, f"{dist}_2d_{n}.csv")
+                    self.assertTrue(os.path.exists(trial_csv))
+                    df = pd.read_csv(trial_csv)
+                    self.assertEqual(len(df), 3)
+                    self.assertTrue((df["dataset_name"] == f"{dist}_2d_{n}").all())
+                    self.assertTrue((df["distribution"] == dist).all())
+                    self.assertTrue(
+                        (df["total_clusters"] == df["num_clusters"] + df["num_outliers"]).all()
+                    )
+
+                summary_csv = os.path.join(out_dir, f"{dist}_2d_summary.csv")
+                self.assertTrue(os.path.exists(summary_csv))
+                self.assertIn(("max_cluster_size", "max"), summary.columns)
+                self.assertIn(("total_clusters", "mean"), summary.columns)
+                self.assertIn(("outlier_pct", "mean"), summary.columns)
+
+
+if __name__ == "__main__":
+    unittest.main()
