@@ -177,3 +177,7 @@ If you use this code in your research, please cite the manuscript (to be updated
 ## License
 
 The code in this repository is released under the [MIT License](LICENSE).
+
+## Changelog
+
+Project updates are recorded in [CHANGELOG.md](CHANGELOG.md).
