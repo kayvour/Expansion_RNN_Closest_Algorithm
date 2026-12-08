@@ -141,7 +141,7 @@ Each run writes:
 
 ## Verification & Unit Tests
 
-Run the 7-test verification suite in [tests/test_expansion_rnn_closest.py](tests/test_expansion_rnn_closest.py):
+Run the verification suite in [tests/test_expansion_rnn_closest.py](tests/test_expansion_rnn_closest.py):
 
 ```bash
 python -m unittest discover -s tests -v

@@ -13,6 +13,18 @@ from sklearn.neighbors import KDTree
 
 def expansion_rnn_plus_closest_clustering(X):
     start_time = time.time()
+    X = np.asarray(X)
+    if X.ndim != 2:
+        raise ValueError(f"X must be a 2D array, got shape {X.shape}")
+    if X.shape[0] == 0:
+        raise ValueError("X must contain at least one point")
+    if X.shape[1] == 0:
+        raise ValueError("X must contain at least one dimension")
+    if not np.isfinite(X).all():
+        raise ValueError("X must contain only finite values")
+    if len(X) == 1:
+        return np.array([-1], dtype=int), time.time() - start_time
+
     n_points = len(X)
 
     kdtree = KDTree(X, leaf_size=30)
@@ -146,6 +158,13 @@ def run_experiments(
 
     generator = DISTRIBUTIONS[distribution]
     counts = default_point_counts() if point_counts is None else list(point_counts)
+    if not counts:
+        raise ValueError("point_counts must contain at least one sample size")
+    for n in counts:
+        if not isinstance(n, (int, np.integer)) or isinstance(n, bool):
+            raise ValueError(f"point_counts values must be integers, got {n!r}")
+        if n < 1:
+            raise ValueError(f"point_counts values must be >= 1, got {n}")
     folder = output_dir or f"results_{distribution}_{dimension}d"
     os.makedirs(folder, exist_ok=True)
 

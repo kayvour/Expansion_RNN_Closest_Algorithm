@@ -145,6 +145,115 @@ class TestExpansionRNNClosest(unittest.TestCase):
                 self.assertIn(("total_clusters", "mean"), summary.columns)
                 self.assertIn(("outlier_pct", "mean"), summary.columns)
 
+    def test_single_point_is_one_outlier(self):
+        labels, runtime = expansion_rnn_closest.expansion_rnn_plus_closest_clustering(
+            np.array([[1.0, 2.0]])
+        )
+
+        self.assertGreaterEqual(runtime, 0.0)
+        np.testing.assert_array_equal(labels, np.array([-1]))
+        self.assertEqual(
+            expansion_rnn_closest.calculate_cluster_metrics(labels),
+            {
+                "min_cluster_size": 0,
+                "max_cluster_size": 0,
+                "avg_cluster_size": 0.0,
+                "num_clusters": 0,
+                "num_outliers": 1,
+            },
+        )
+
+    def test_clustering_rejects_invalid_point_arrays(self):
+        invalid_inputs = (
+            np.empty((0, 2)),
+            np.empty((2, 0)),
+            np.array([1.0, 2.0]),
+            np.array([[1.0, np.nan]]),
+            np.array([[np.inf, 2.0]]),
+        )
+
+        for X in invalid_inputs:
+            with self.subTest(shape=X.shape):
+                with self.assertRaises(ValueError):
+                    expansion_rnn_closest.expansion_rnn_plus_closest_clustering(X)
+
+    def test_metrics_mixed_labels_ignore_outliers(self):
+        labels = np.array([0, 0, 1, 1, 1, -1, -1])
+        metrics = expansion_rnn_closest.calculate_cluster_metrics(labels)
+
+        self.assertEqual(
+            metrics,
+            {
+                "min_cluster_size": 2,
+                "max_cluster_size": 3,
+                "avg_cluster_size": 2.5,
+                "num_clusters": 2,
+                "num_outliers": 2,
+            },
+        )
+
+    def test_generators_validate_requested_dimensions(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported distribution"):
+            expansion_rnn_closest.run_experiments(distribution="cauchy", trials=1)
+        with self.assertRaisesRegex(ValueError, "dimension must be >= 1"):
+            expansion_rnn_closest.run_experiments(dimension=0, trials=1)
+        with self.assertRaisesRegex(ValueError, "trials must be >= 1"):
+            expansion_rnn_closest.run_experiments(trials=0)
+
+    def test_runner_rejects_empty_and_invalid_point_counts(self):
+        with self.assertRaisesRegex(ValueError, "at least one sample size"):
+            expansion_rnn_closest.run_experiments(point_counts=[], trials=1)
+        with self.assertRaisesRegex(ValueError, "values must be >= 1"):
+            expansion_rnn_closest.run_experiments(point_counts=[0], trials=1)
+        with self.assertRaisesRegex(ValueError, "values must be integers"):
+            expansion_rnn_closest.run_experiments(point_counts=[10.5], trials=1)
+
+    def test_parse_args_returns_custom_settings(self):
+        args = expansion_rnn_closest.parse_args([
+            "--distribution", "gaussian",
+            "--dimension", "3",
+            "--trials", "7",
+            "--point-counts", "100", "500",
+            "--output-dir", "custom_results",
+            "--all-settings",
+        ])
+
+        self.assertEqual(args.distribution, "gaussian")
+        self.assertEqual(args.dimension, 3)
+        self.assertEqual(args.trials, 7)
+        self.assertEqual(args.point_counts, [100, 500])
+        self.assertEqual(args.output_dir, "custom_results")
+        self.assertTrue(args.all_settings)
+
+    def test_main_all_settings_runs_four_experiments(self):
+        args = expansion_rnn_closest.parse_args([
+            "--all-settings",
+            "--trials", "2",
+            "--point-counts", "25",
+        ])
+        calls = []
+
+        def record_run(**kwargs):
+            calls.append(kwargs)
+
+        with patch.object(expansion_rnn_closest, "parse_args", return_value=args), \
+             patch.object(expansion_rnn_closest, "run_experiments", side_effect=record_run):
+            expansion_rnn_closest.main([])
+
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(
+            {(call["distribution"], call["dimension"]) for call in calls},
+            {("uniform", 2), ("uniform", 3), ("gaussian", 2), ("gaussian", 3)},
+        )
+        self.assertTrue(all(call["trials"] == 2 for call in calls))
+        self.assertTrue(all(call["point_counts"] == [25] for call in calls))
+
+    def test_uniform_wrapper_preserves_dimension(self):
+        with patch.object(expansion_rnn_closest, "run_experiments") as runner:
+            expansion_rnn_closest.run_uniform_nd_experiments(3)
+
+        runner.assert_called_once_with(distribution="uniform", dimension=3)
+
 
 if __name__ == "__main__":
     unittest.main()
