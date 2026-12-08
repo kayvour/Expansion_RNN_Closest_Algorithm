@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expansion RNN-Closest Demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">Interactive algorithm demo</p>
+      <h1>Expansion RNN-Closest</h1>
+      <p class="subtitle">Watch a 1-nearest-neighbor graph become clusters, one seed at a time.</p>
+    </header>
+
+    <section class="controls" aria-label="Demo controls">
+      <label>
+        Example
+        <select id="scenario">
+          <option value="case1">Toy case 1: A, then E</option>
+          <option value="case2">Toy case 2: F, C, A, D</option>
+          <option value="fig2">Figure 2: no augmentation expansion</option>
+        </select>
+      </label>
+      <button id="reset" type="button">Reset</button>
+      <button id="step" type="button" class="primary">Next step</button>
+      <button id="play" type="button">Play</button>
+    </section>
+
+    <section class="demo">
+      <div class="canvas-wrap">
+        <svg id="graph" viewBox="0 0 760 500" role="img" aria-label="Animated nearest-neighbor graph"></svg>
+      </div>
+
+      <aside>
+        <div class="step-card">
+          <span id="stepNumber">Step 0</span>
+          <h2 id="stepTitle">Ready</h2>
+          <p id="stepText">Choose an example, then step through the algorithm.</p>
+        </div>
+
+        <div class="legend" aria-label="Legend">
+          <span><i class="dot unassigned"></i>Unassigned</span>
+          <span><i class="dot seed"></i>Seed</span>
+          <span><i class="dot expansion"></i>RNN expansion</span>
+          <span><i class="dot augmented"></i>Closest augmentation</span>
+          <span><i class="dot outlier"></i>Singleton outlier</span>
+        </div>
+
+        <div class="clusters">
+          <h3>Clusters</h3>
+          <div id="clusterList">No clusters yet</div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

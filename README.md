@@ -137,6 +137,18 @@ Each run writes:
   - `num_clusters`, `total_clusters`, `min_cluster_size`, `avg_cluster_size`, `num_outliers`, `outlier_pct`: `mean`, `std` (`ddof=1`)
   - `max_cluster_size`: `mean`, `std`, `max` ($\max_r M_r^{\max}$ in Table 1)
 
+### Small Interactive Frontend
+
+A dependency-free browser demo is available in [frontend/index.html](frontend/index.html). It animates the Section II.D toy cases and the closest-point augmentation invariant from Figure 2.
+
+Start it from the repository root:
+
+```bash
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000/frontend/`.
+
 ---
 
 ## Verification & Unit Tests

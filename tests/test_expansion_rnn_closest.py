@@ -254,6 +254,30 @@ class TestExpansionRNNClosest(unittest.TestCase):
 
         runner.assert_called_once_with(distribution="uniform", dimension=3)
 
+    def test_frontend_demo_assets_exist(self):
+        frontend_dir = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "frontend",
+        )
+        html_path = os.path.join(frontend_dir, "index.html")
+        css_path = os.path.join(frontend_dir, "styles.css")
+        js_path = os.path.join(frontend_dir, "app.js")
+
+        self.assertTrue(os.path.isfile(html_path))
+        self.assertTrue(os.path.isfile(css_path))
+        self.assertTrue(os.path.isfile(js_path))
+
+        with open(html_path, "r", encoding="utf-8") as html_file:
+            html = html_file.read()
+        with open(js_path, "r", encoding="utf-8") as js_file:
+            javascript = js_file.read()
+
+        self.assertIn('id="graph"', html)
+        self.assertIn('id="step"', html)
+        self.assertIn("case1", javascript)
+        self.assertIn("case2", javascript)
+        self.assertIn("fig2", javascript)
+
 
 if __name__ == "__main__":
     unittest.main()
